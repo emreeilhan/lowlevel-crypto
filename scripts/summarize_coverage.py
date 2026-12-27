@@ -3,7 +3,7 @@ import json
 import sys
 from pathlib import Path
 raw = json.loads(Path(sys.argv[1]).read_text())
-expected = {'01-xor/xor_cipher.c','02-caesar/caesar.c','03-hash/hash.c','05-constant-time/ct_compare.c','include/lab_status.h'}
+expected = {'01-xor/xor_cipher.c','02-caesar/caesar.c','03-hash/hash.c','05-constant-time/ct_compare.c','06-chacha20/chacha20.c','include/lab_status.h'}
 files = []
 zero_entries = []
 for item in raw['data'][0]['files']:

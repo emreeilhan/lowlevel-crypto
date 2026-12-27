@@ -20,6 +20,11 @@ disjoint from processed input storage; checked result APIs reject overlap.
 | `djb2_bucket_bytes` | Same input/result rule; zero buckets returns an error distinct from valid bucket zero. |
 | `compare_full_scan` / `compare_early_exit` | Result pointer mandatory. Zero length with NULL inputs succeeds and returns true. Positive length requires both inputs. Length is public. Output must not alias input storage. |
 
+`chacha20_block(key, counter, nonce, out)` works on fixed sizes: a 32-byte key, a
+12-byte nonce and 64 output bytes. It returns no status, and NULL pointers are not
+allowed. The caller must never reuse a key, nonce and counter combination, because
+XORing two messages with the same keystream reveals their difference.
+
 `compare_full_scan` accumulates all byte differences without a content-dependent
 early exit in C source. This does not establish constant-time machine code or
 side-channel safety for arbitrary compilers/processors. `compare_early_exit` is

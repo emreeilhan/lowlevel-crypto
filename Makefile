@@ -2,8 +2,8 @@ CC ?= cc
 CFLAGS ?= -std=c99 -O2 -g -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Werror
 BUILD_DIR ?= build
 RUNNER ?=
-C_BINS = $(BUILD_DIR)/xor_tests $(BUILD_DIR)/caesar_tests $(BUILD_DIR)/hash_tests $(BUILD_DIR)/compare_tests
-.PHONY: all test c-test asm-test sanitize coverage bench clean
+C_BINS = $(BUILD_DIR)/xor_tests $(BUILD_DIR)/caesar_tests $(BUILD_DIR)/hash_tests $(BUILD_DIR)/compare_tests $(BUILD_DIR)/chacha20_tests
+.PHONY: all test c-test asm-test chacha20-test sanitize coverage bench clean
 all: $(C_BINS)
 $(BUILD_DIR):
 	mkdir -p $@
@@ -20,6 +20,11 @@ c-test: $(C_BINS)
 	$(RUNNER) $(BUILD_DIR)/caesar_tests
 	$(RUNNER) $(BUILD_DIR)/hash_tests
 	$(RUNNER) $(BUILD_DIR)/compare_tests
+	$(RUNNER) $(BUILD_DIR)/chacha20_tests
+$(BUILD_DIR)/chacha20_tests: 06-chacha20/chacha20.c 06-chacha20/chacha20_tests.c 06-chacha20/chacha20.h include/lab_test.h | $(BUILD_DIR)
+	$(CC) $(CFLAGS) 06-chacha20/chacha20.c 06-chacha20/chacha20_tests.c $(LDFLAGS) -o $@
+chacha20-test: $(BUILD_DIR)/chacha20_tests
+	$(RUNNER) $(BUILD_DIR)/chacha20_tests
 $(BUILD_DIR)/lab_bench: bench/lab_bench.c 01-xor/xor_cipher.c 05-constant-time/ct_compare.c 01-xor/xor.h 05-constant-time/ct_compare.h include/lab_status.h | $(BUILD_DIR)
 	$(CC) $(CFLAGS) -fno-lto bench/lab_bench.c 01-xor/xor_cipher.c 05-constant-time/ct_compare.c $(LDFLAGS) -o $@
 $(BUILD_DIR)/lab_bench_asm: bench/lab_bench.c 01-xor/xor_cipher.c 01-xor/xor_asm_wrapper.c 01-xor/xor_asm_bytes.S 05-constant-time/ct_compare.c 01-xor/xor.h include/lab_status.h | $(BUILD_DIR)
