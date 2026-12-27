@@ -17,9 +17,9 @@ password-storage, MAC or secret-comparison library.
   C accumulates all differences without content-dependent early exit; generated
   code/timing still needs target-specific analysis. The legacy function name
   `constant_time_compare` is retained for compatibility, not a guarantee.
-- `06-chacha20/`: the ChaCha20 quarter round and block function, checked against
-  the RFC 8439 vectors. It only produces keystream blocks; encryption and
-  authentication are not implemented yet.
+- `06-chacha20/`: ChaCha20 encryption, checked against the RFC 8439 block vectors
+  and OpenSSL, plus a demo that breaks it when a nonce is used twice. Messages are
+  not authenticated.
 - `04-buffer-overflow/`: intentionally vulnerable historical stack exercise,
   excluded from normal tests, sanitizers, coverage and benchmark runs.
 

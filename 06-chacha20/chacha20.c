@@ -40,3 +40,20 @@ void chacha20_block(const uint8_t key[32], uint32_t counter, const uint8_t nonce
     /* Without this addition the rounds could be run backwards to recover the key. */
     for (int i = 0; i < 16; ++i) store32_le(out + 4 * i, s[i] + start[i]);
 }
+lab_status chacha20_xor(uint8_t *data, size_t capacity, size_t length,
+                        const uint8_t key[32], const uint8_t nonce[12], uint32_t counter) {
+    lab_status status = lab_validate_mutable(data, capacity, length);
+    if (status != LAB_OK) return status;
+    if (key == NULL || nonce == NULL) return LAB_INVALID_ARGUMENT;
+    if (lab_ranges_overlap(data, length, key, 32) || lab_ranges_overlap(data, length, nonce, 12))
+        return LAB_OVERLAP_ERROR;
+    /* A counter that wraps to 0 would repeat keystream. */
+    uint64_t blocks = (uint64_t)(length / 64) + (length % 64 != 0);
+    if (blocks > (UINT64_C(1) << 32) - counter) return LAB_LIMIT_ERROR;
+    uint8_t block[64];
+    for (size_t i = 0; i < length; ++i) {
+        if (i % 64 == 0) chacha20_block(key, counter++, nonce, block);
+        data[i] ^= block[i % 64];
+    }
+    return LAB_OK;
+}

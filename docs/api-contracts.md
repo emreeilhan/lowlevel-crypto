@@ -25,6 +25,11 @@ disjoint from processed input storage; checked result APIs reject overlap.
 allowed. The caller must never reuse a key, nonce and counter combination, because
 XORing two messages with the same keystream reveals their difference.
 
+`chacha20_xor(data, capacity, length, key, nonce, counter)` encrypts or decrypts in
+place and follows the same buffer rules as `xor_apply`. Key and nonce are required
+and must not overlap the data. A length that would wrap the 32-bit counter returns
+`LAB_LIMIT_ERROR`. It cannot detect a reused nonce or a changed ciphertext.
+
 `compare_full_scan` accumulates all byte differences without a content-dependent
 early exit in C source. This does not establish constant-time machine code or
 side-channel safety for arbitrary compilers/processors. `compare_early_exit` is

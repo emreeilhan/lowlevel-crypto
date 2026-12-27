@@ -42,8 +42,69 @@ int main(void) {
     CHECK("RFC keystream block", memcmp(block, keystream, sizeof(block)) == 0);
     chacha20_block(key, 2, nonce, other);
     CHECK("next counter gives another block", memcmp(block, other, sizeof(block)) != 0);
-    nonce[11] = 1;
-    chacha20_block(key, 1, nonce, other);
+    uint8_t next_nonce[12];
+    memcpy(next_nonce, nonce, sizeof(nonce));
+    next_nonce[11] = 1;
+    chacha20_block(key, 1, next_nonce, other);
     CHECK("another nonce gives another block", memcmp(block, other, sizeof(block)) != 0);
+
+    /* Expected bytes from: openssl enc -chacha20 (same key, counter 1, same nonce) */
+    const char message[] = "This message is longer than one block, so the counter has to move on to the next one.";
+    const uint8_t ciphertext[] = {
+        0x44, 0x99, 0x8e, 0x97, 0xf1, 0x56, 0x3c, 0x66, 0x23, 0x6e, 0xba, 0x7a, 0x83, 0x49, 0x02, 0xe4,
+        0xab, 0xbe, 0x9a, 0xa0, 0x56, 0xb2, 0x48, 0x77, 0x6c, 0x43, 0xc4, 0xba, 0xac, 0xba, 0x09, 0x6e,
+        0xb0, 0xee, 0x0b, 0x25, 0x6c, 0xb3, 0x8a, 0x7a, 0x7b, 0xe2, 0xa3, 0x6d, 0xbc, 0xab, 0x61, 0xcd,
+        0xc0, 0x7c, 0xe8, 0xb4, 0xac, 0x36, 0x26, 0xd8, 0xb8, 0xf0, 0xf7, 0x87, 0x82, 0x3d, 0x53, 0x38,
+        0x6f, 0xa8, 0xec, 0x19, 0x19, 0xa3, 0xd0, 0x6e, 0x8c, 0xa4, 0xc9, 0x90, 0x84, 0x4e, 0xc1, 0xa2,
+        0xbd, 0x39, 0xad, 0xf1, 0x84};
+    const size_t n = sizeof(message) - 1;
+    uint8_t data[sizeof(message) + 1];
+    memset(data, 0xa5, sizeof(data));
+    memcpy(data, message, n);
+    CHECK("encrypt", chacha20_xor(data, n, n, key, nonce, 1) == LAB_OK);
+    CHECK("OpenSSL ciphertext", n == sizeof(ciphertext) && memcmp(data, ciphertext, n) == 0);
+    CHECK("bytes after the message unchanged", data[n] == 0xa5 && data[n + 1] == 0xa5);
+    CHECK("decrypt", chacha20_xor(data, n, n, key, nonce, 1) == LAB_OK && memcmp(data, message, n) == 0);
+
+    int lengths_ok = 1;
+    for (size_t length = 0; length <= 200; ++length) {
+        uint8_t zeros[201] = {0}, expected_stream[256];
+        for (uint32_t i = 0; i < 4; ++i) chacha20_block(key, 1 + i, nonce, expected_stream + 64 * i);
+        if (chacha20_xor(zeros, sizeof(zeros), length, key, nonce, 1) != LAB_OK) lengths_ok = 0;
+        if (memcmp(zeros, expected_stream, length) != 0 || zeros[length] != 0) lengths_ok = 0;
+    }
+    CHECK("every length from 0 to 200", lengths_ok);
+
+    CHECK("zero length NULL data", chacha20_xor(NULL, 0, 0, key, nonce, 1) == LAB_OK);
+    CHECK("NULL data", chacha20_xor(NULL, 1, 1, key, nonce, 1) == LAB_INVALID_ARGUMENT);
+    CHECK("NULL key", chacha20_xor(data, n, n, NULL, nonce, 1) == LAB_INVALID_ARGUMENT);
+    CHECK("NULL nonce", chacha20_xor(data, n, n, key, NULL, 1) == LAB_INVALID_ARGUMENT);
+    CHECK("capacity", chacha20_xor(data, n - 1, n, key, nonce, 1) == LAB_CAPACITY_ERROR);
+    CHECK("key overlap", chacha20_xor(data, n, n, data + 1, nonce, 1) == LAB_OVERLAP_ERROR);
+    CHECK("nonce overlap", chacha20_xor(data, n, n, key, data + 1, 1) == LAB_OVERLAP_ERROR);
+    CHECK("counter would wrap", chacha20_xor(data, n, n, key, nonce, UINT32_MAX) == LAB_LIMIT_ERROR);
+    CHECK("errors leave data unchanged", memcmp(data, message, n) == 0);
+    CHECK("last counter value is usable", chacha20_xor(data, n, 64, key, nonce, UINT32_MAX) == LAB_OK);
+    chacha20_block(key, UINT32_MAX, nonce, block);
+    int last_ok = 1;
+    for (size_t i = 0; i < 64; ++i) if (data[i] != (uint8_t)((uint8_t)message[i] ^ block[i])) last_ok = 0;
+    CHECK("last block uses the last counter", last_ok);
+
+    /* Reusing a nonce removes the key from the ciphertexts; a fresh nonce does not. */
+    uint8_t first[] = "attack starts at six tomorrow", second[] = "meeting moved to the old pier", fresh[sizeof(second)];
+    uint8_t difference[sizeof(first)];
+    memcpy(fresh, second, sizeof(second));
+    for (size_t i = 0; i < sizeof(first); ++i) difference[i] = first[i] ^ second[i];
+    CHECK("encrypt three messages",
+          chacha20_xor(first, sizeof(first), sizeof(first), key, nonce, 1) == LAB_OK &&
+          chacha20_xor(second, sizeof(second), sizeof(second), key, nonce, 1) == LAB_OK &&
+          chacha20_xor(fresh, sizeof(fresh), sizeof(fresh), key, next_nonce, 1) == LAB_OK);
+    int reused = 1, separate = 0;
+    for (size_t i = 0; i < sizeof(first); ++i) {
+        if ((first[i] ^ second[i]) != difference[i]) reused = 0;
+        if ((first[i] ^ fresh[i]) != difference[i]) separate = 1;
+    }
+    CHECK("reused nonce leaks the difference", reused);
+    CHECK("fresh nonce hides the difference", separate);
     return lab_test_finish("chacha20");
 }
