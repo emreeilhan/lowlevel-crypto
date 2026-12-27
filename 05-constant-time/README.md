@@ -18,6 +18,13 @@ cannot distinguish an error from inequality; use the checked APIs in new code.
 all 256 byte values; first/middle/last differences; zero/NULL/output/alias
 contracts; compatibility behavior. It contains no clock or timing demo.
 
+It also changes two bytes at once, by the same difference, for every pair of
+positions in a 67-byte buffer and all 255 nonzero differences. Changing one byte
+at a time is not enough: with `difference ^= a[i] ^ b[i]` in place of `|=`, two
+equal differences cancel, so `AAAA` and `BBBB` compare equal, and the earlier
+single-byte tests still passed. The pair test fails for that version and for `+=`,
+where `0x80 + 0x80` wraps to zero.
+
 ```sh
 make c-test
 CC=clang EXPERIMENT=compare LENGTH=4096 ./run_benchmarks.sh
